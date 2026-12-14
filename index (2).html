@@ -1,0 +1,1080 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0a0c10">
+<!-- Zero-knowledge by construction: the page may not load or contact anything else. -->
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>PassForge — Cryptographic Password Generator &amp; Entropy Analyzer</title>
+
+<style>
+/* ==========================================================================
+   PassForge — design tokens
+   ========================================================================== */
+:root {
+  --bg: #0a0c10;
+  --card: #12161f;
+  --card-2: #171c27;
+  --line: #1f2633;
+  --line-strong: #2b3445;
+  --text: #e6ebf5;
+  --muted: #8a95a9;
+  --dim: #566074;
+  --emerald: #19e08a;
+  --amber: #ffb020;
+  --crimson: #ff3b5c;
+  --cyan: #5cc8ff;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --meter: var(--emerald);            /* set per strength level from JS */
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(900px 480px at 80% -10%, rgba(25, 224, 138, .07), transparent 60%),
+    radial-gradient(700px 420px at -5% 105%, rgba(255, 59, 92, .05), transparent 60%),
+    var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--emerald); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+/* ==========================================================================
+   Layout
+   ========================================================================== */
+.app { max-width: 1120px; margin: 0 auto; padding: 26px 20px 56px; }
+
+.topbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  padding-bottom: 18px; margin-bottom: 22px; border-bottom: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand-mark {
+  width: 36px; height: 36px; display: grid; place-items: center;
+  border: 1px solid rgba(25, 224, 138, .5); border-radius: 9px;
+  background: rgba(25, 224, 138, .08); color: var(--emerald);
+  box-shadow: 0 0 22px rgba(25, 224, 138, .18);
+}
+.brand-mark svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.brand-name { font-family: var(--mono); font-weight: 800; font-size: 1.35rem; letter-spacing: .04em; }
+.brand-name b { color: var(--emerald); font-weight: 800; }
+.brand-sub { color: var(--muted); font-size: 12.5px; }
+.zk-badge {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-family: var(--mono); font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--emerald); border: 1px solid rgba(25, 224, 138, .35); background: rgba(25, 224, 138, .06);
+  padding: 6px 12px; border-radius: 999px; white-space: nowrap;
+}
+.zk-badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--emerald); box-shadow: 0 0 10px var(--emerald); }
+
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+@media (max-width: 900px) {
+  .grid { grid-template-columns: 1fr; }
+  .zk-badge { display: none; }
+}
+
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 22px; min-width: 0; }
+.card-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 16px; }
+.card-idx { font-family: var(--mono); font-size: 12px; color: var(--emerald); letter-spacing: .1em; }
+.card-title { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.card-note { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--dim); text-align: right; }
+
+.label { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .1em; font-weight: 600; }
+
+/* ==========================================================================
+   Buttons / inputs
+   ========================================================================== */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  border: 1px solid var(--line-strong); background: var(--card-2);
+  border-radius: 8px; padding: 10px 16px; font-weight: 600; font-size: 13.5px;
+  transition: border-color .2s var(--ease), background .2s var(--ease), color .2s var(--ease), transform .12s var(--ease);
+}
+.btn:hover { border-color: var(--emerald); color: var(--emerald); }
+.btn:active { transform: translateY(1px); }
+.btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.btn-primary { background: var(--emerald); border-color: var(--emerald); color: #04140c; }
+.btn-primary:hover { background: #4cf0a8; border-color: #4cf0a8; color: #04140c; }
+.btn-primary.done { background: #0f6b47; border-color: #0f6b47; color: #c9ffe6; }
+.btn-ghost { background: transparent; }
+.btn-block { width: 100%; }
+
+.icon-btn {
+  width: 38px; height: 38px; flex: none; display: grid; place-items: center;
+  border: 1px solid var(--line-strong); background: var(--card-2); border-radius: 8px; color: var(--muted);
+  transition: all .2s var(--ease);
+}
+.icon-btn:hover { color: var(--emerald); border-color: var(--emerald); }
+.icon-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ==========================================================================
+   Generator
+   ========================================================================== */
+.output {
+  min-height: 78px; display: flex; align-items: center;
+  background: #0b0e14; border: 1px solid var(--line-strong); border-radius: 10px;
+  padding: 14px 16px; margin-bottom: 12px;
+  font-family: var(--mono); font-size: clamp(1.05rem, 3.2vw, 1.35rem); letter-spacing: .04em;
+  word-break: break-all; overflow-wrap: anywhere; user-select: all; line-height: 1.45;
+}
+.output .c-digit { color: var(--cyan); }
+.output .c-sym { color: var(--amber); }
+.output.error { color: var(--crimson); font-size: 14px; letter-spacing: 0; user-select: text; }
+
+.gen-actions { display: flex; gap: 10px; margin-bottom: 18px; }
+.gen-actions .btn-primary { flex: 1; }
+
+.mini-meter { margin-bottom: 20px; }
+.meter-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 7px; }
+.verdict { font-family: var(--mono); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--meter); transition: color .3s var(--ease); }
+.verdict-meta { font-family: var(--mono); font-size: 12.5px; color: var(--muted); text-align: right; }
+
+.bar { position: relative; height: 8px; background: #0b0e14; border: 1px solid var(--line); border-radius: 99px; overflow: hidden; }
+.bar-fill { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--meter); border-radius: 99px; transition: width .4s var(--ease), background .3s var(--ease); box-shadow: 0 0 12px var(--meter); }
+.bar-ticks { position: absolute; inset: 0; display: flex; }
+.bar-ticks i { flex: 1; border-right: 1px solid rgba(10, 12, 16, .9); }
+.bar-ticks i:last-child { border-right: 0; }
+
+.slider-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 12px; margin-bottom: 4px; }
+.len-val { font-family: var(--mono); font-size: 1.15rem; font-weight: 700; color: var(--emerald); min-width: 2ch; text-align: right; }
+.slider-row input[type="range"] { grid-column: 1 / -1; }
+
+input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 24px; background: transparent; cursor: pointer; --pct: 0%; }
+input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: linear-gradient(to right, var(--emerald) var(--pct), var(--line-strong) var(--pct)); }
+input[type="range"]::-moz-range-track { height: 4px; border-radius: 4px; background: var(--line-strong); }
+input[type="range"]::-moz-range-progress { height: 4px; border-radius: 4px; background: var(--emerald); }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 18px; height: 18px; margin-top: -7px; border-radius: 50%; background: var(--text); border: 0; box-shadow: 0 0 0 4px var(--card), 0 0 12px rgba(25, 224, 138, .5); }
+input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--text); border: 0; box-shadow: 0 0 0 4px var(--card); }
+
+.toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin: 14px 0 18px; }
+@media (max-width: 480px) { .toggles { grid-template-columns: 1fr; } }
+.toggle {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 12px; background: var(--card-2); border: 1px solid var(--line); border-radius: 8px;
+  cursor: pointer; user-select: none; transition: border-color .2s var(--ease);
+}
+.toggle:hover { border-color: var(--line-strong); }
+.toggle .t-main { font-size: 14px; }
+.toggle .t-sub { display: block; font-family: var(--mono); font-size: 11px; color: var(--dim); }
+.toggle.wide { grid-column: 1 / -1; }
+.toggle.shake { animation: shake .35s; border-color: var(--crimson); }
+@keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+
+.switch { position: relative; width: 38px; height: 22px; flex: none; }
+.switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; z-index: 1; }
+.switch .track { position: absolute; inset: 0; background: #0b0e14; border: 1px solid var(--line-strong); border-radius: 99px; transition: all .2s var(--ease); }
+.switch .track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--muted); transition: all .2s var(--ease); }
+.switch input:checked + .track { background: rgba(25, 224, 138, .15); border-color: var(--emerald); }
+.switch input:checked + .track::after { transform: translateX(16px); background: var(--emerald); }
+.switch input:focus-visible + .track { outline: 2px solid var(--emerald); outline-offset: 2px; }
+
+/* ==========================================================================
+   Analyzer
+   ========================================================================== */
+.pw-field { display: flex; gap: 8px; margin-bottom: 14px; }
+.pw-input {
+  flex: 1; min-width: 0; background: #0b0e14; border: 1px solid var(--line-strong); border-radius: 8px;
+  padding: 11px 14px; font-family: var(--mono); font-size: 16px; letter-spacing: .03em;
+  transition: border-color .2s var(--ease), box-shadow .2s var(--ease);
+}
+.pw-input:focus { outline: none; border-color: var(--emerald); box-shadow: 0 0 0 3px rgba(25, 224, 138, .14); }
+.pw-input::placeholder { color: var(--dim); letter-spacing: 0; font-family: var(--sans); }
+
+.empty { text-align: center; color: var(--dim); padding: 36px 10px 28px; border: 1px dashed var(--line-strong); border-radius: 10px; font-size: 14px; }
+.empty b { color: var(--muted); font-weight: 600; }
+
+.verdict-big { font-size: 1.5rem; }
+.segmap { display: flex; gap: 2px; height: 10px; margin: 12px 0 4px; }
+.segmap span { flex: 1; min-width: 1px; border-radius: 2px; background: var(--emerald); opacity: .9; }
+.segmap span.s1 { background: var(--amber); }
+.segmap span.s2 { background: var(--crimson); }
+.segmap-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11.5px; color: var(--dim); margin-bottom: 16px; }
+.segmap-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; vertical-align: baseline; }
+
+.tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
+.tile { background: var(--card-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+.tile .label { display: block; margin-bottom: 2px; }
+.tile .val { font-family: var(--mono); font-size: 1.2rem; font-weight: 700; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.tile .unit { font-size: 12px; color: var(--dim); margin-left: 3px; font-weight: 400; }
+.tile .sub { display: block; font-size: 11.5px; color: var(--dim); margin-top: 1px; }
+
+.crack {
+  border: 1px solid var(--line-strong); border-left: 3px solid var(--meter);
+  background: var(--card-2); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px;
+}
+.crack-time { font-family: var(--mono); font-size: clamp(1.3rem, 4.5vw, 1.75rem); font-weight: 800; color: var(--meter); line-height: 1.2; transition: color .3s var(--ease); overflow-wrap: anywhere; }
+.crack-note { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+.crack-flag { display: inline-block; margin-top: 6px; font-family: var(--mono); font-size: 11.5px; color: var(--emerald); border: 1px solid rgba(25, 224, 138, .4); border-radius: 99px; padding: 2px 10px; }
+
+.scen { width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 13px; }
+.scen td { padding: 7px 0; border-top: 1px solid var(--line); vertical-align: top; }
+.scen tr:first-child td { border-top: 0; }
+.scen td:first-child { color: var(--muted); padding-right: 10px; }
+.scen td:first-child small { display: block; font-family: var(--mono); font-size: 11px; color: var(--dim); }
+.scen td:last-child { text-align: right; font-family: var(--mono); font-weight: 600; white-space: nowrap; }
+.t-bad { color: var(--crimson); } .t-mid { color: var(--amber); } .t-good { color: var(--emerald); }
+
+.sec-title { margin: 0 0 8px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+.chip { font-family: var(--mono); font-size: 12px; padding: 3px 10px; border: 1px solid var(--line-strong); border-radius: 99px; color: var(--dim); }
+.chip.on { color: var(--emerald); border-color: rgba(25, 224, 138, .45); background: rgba(25, 224, 138, .06); }
+
+.findings, .tips { list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.finding { display: flex; gap: 10px; align-items: flex-start; font-size: 13.5px; padding: 8px 10px; background: var(--card-2); border: 1px solid var(--line); border-radius: 8px; }
+.finding .dot { flex: none; width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; background: var(--amber); }
+.finding.high .dot { background: var(--crimson); }
+.finding.good .dot { background: var(--emerald); }
+.finding small { display: block; color: var(--dim); font-family: var(--mono); font-size: 11.5px; }
+.tips li { font-size: 13.5px; color: var(--muted); padding-left: 16px; position: relative; }
+.tips li::before { content: "›"; position: absolute; left: 3px; color: var(--emerald); font-weight: 700; }
+
+.method { margin: 16px 0 0; padding-top: 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--dim); }
+
+/* Toast */
+.toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 16px);
+  background: var(--card-2); border: 1px solid var(--emerald); color: var(--emerald);
+  border-radius: 8px; padding: 10px 18px; font-family: var(--mono); font-size: 13px;
+  opacity: 0; pointer-events: none; transition: opacity .25s var(--ease), transform .25s var(--ease); z-index: 20;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast.err { border-color: var(--crimson); color: var(--crimson); }
+
+.footer { margin-top: 26px; text-align: center; font-family: var(--mono); font-size: 11.5px; color: var(--dim); letter-spacing: .05em; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
+}
+</style>
+</head>
+
+<body>
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+      </div>
+      <div>
+        <div class="brand-name">Pass<b>Forge</b></div>
+        <div class="brand-sub">Cryptographic generator &amp; entropy analyzer</div>
+      </div>
+    </div>
+    <div class="zk-badge">Zero-knowledge · 100% local</div>
+  </header>
+
+  <main class="grid">
+
+    <!-- ============================ GENERATOR ============================ -->
+    <section class="card" aria-labelledby="gen-title">
+      <div class="card-head">
+        <span class="card-idx">01</span>
+        <h2 class="card-title" id="gen-title">Generator</h2>
+        <span class="card-note">crypto.getRandomValues</span>
+      </div>
+
+      <div class="output" id="gen-out" aria-live="polite" aria-label="Generated password"></div>
+
+      <div class="gen-actions">
+        <button class="btn btn-primary" id="gen-copy" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>
+          <span id="gen-copy-label">Copy password</span>
+        </button>
+        <button class="icon-btn" id="gen-regen" type="button" title="Generate a new password" aria-label="Generate a new password">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-3M4 5v4h4"/><path d="M4 13a8 8 0 0 0 14.9 3M20 19v-4h-4"/></svg>
+        </button>
+      </div>
+
+      <div class="mini-meter">
+        <div class="meter-row">
+          <span class="verdict" id="gen-verdict">—</span>
+          <span class="verdict-meta" id="gen-meta">—</span>
+        </div>
+        <div class="bar" role="progressbar" aria-label="Generated password strength" aria-valuemin="0" aria-valuemax="128" id="gen-bar-wrap">
+          <div class="bar-fill" id="gen-bar"></div>
+          <div class="bar-ticks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+      </div>
+
+      <div class="slider-row">
+        <label class="label" for="gen-length">Length</label>
+        <span class="len-val" id="gen-length-val">20</span>
+        <input type="range" id="gen-length" min="8" max="64" step="1" value="20">
+      </div>
+
+      <div class="toggles">
+        <label class="toggle"><span><span class="t-main">Uppercase</span><span class="t-sub">A–Z</span></span>
+          <span class="switch"><input type="checkbox" id="opt-upper" checked><span class="track"></span></span></label>
+        <label class="toggle"><span><span class="t-main">Lowercase</span><span class="t-sub">a–z</span></span>
+          <span class="switch"><input type="checkbox" id="opt-lower" checked><span class="track"></span></span></label>
+        <label class="toggle"><span><span class="t-main">Numbers</span><span class="t-sub">0–9</span></span>
+          <span class="switch"><input type="checkbox" id="opt-digits" checked><span class="track"></span></span></label>
+        <label class="toggle"><span><span class="t-main">Symbols</span><span class="t-sub">!@#$%^&amp;*…</span></span>
+          <span class="switch"><input type="checkbox" id="opt-symbols" checked><span class="track"></span></span></label>
+        <label class="toggle wide"><span><span class="t-main">Exclude ambiguous characters</span><span class="t-sub">i I l 1 L o O 0 | ` ' "</span></span>
+          <span class="switch"><input type="checkbox" id="opt-ambig"><span class="track"></span></span></label>
+      </div>
+
+      <button class="btn btn-ghost btn-block" id="gen-analyze" type="button">Analyze this password →</button>
+    </section>
+
+    <!-- ============================= ANALYZER ============================ -->
+    <section class="card" aria-labelledby="ana-title" id="analyzer">
+      <div class="card-head">
+        <span class="card-idx">02</span>
+        <h2 class="card-title" id="ana-title">Strength &amp; crack-time analyzer</h2>
+      </div>
+
+      <div class="pw-field">
+        <input class="pw-input" id="ana-input" type="password" maxlength="512"
+               placeholder="Type or paste a password to test…" autocomplete="off" autocapitalize="off"
+               autocorrect="off" spellcheck="false" aria-label="Password to analyze">
+        <button class="icon-btn" id="ana-toggle" type="button" title="Show / hide" aria-label="Show or hide password" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+        <button class="icon-btn" id="ana-clear" type="button" title="Clear" aria-label="Clear password">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+
+      <div class="empty" id="ana-empty">
+        <b>Nothing is sent anywhere.</b><br>
+        Analysis runs entirely in this tab; the password is never stored or transmitted.
+      </div>
+
+      <div id="ana-result" hidden>
+        <div class="meter-row">
+          <span class="verdict verdict-big" id="ana-verdict">—</span>
+          <span class="verdict-meta" id="ana-meta">—</span>
+        </div>
+        <div class="bar" role="progressbar" aria-label="Password strength" aria-valuemin="0" aria-valuemax="128" id="ana-bar-wrap">
+          <div class="bar-fill" id="ana-bar"></div>
+          <div class="bar-ticks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+
+        <div class="segmap" id="ana-segmap" aria-hidden="true"></div>
+        <div class="segmap-legend">
+          <span><i style="background:var(--emerald)"></i>random-looking</span>
+          <span><i style="background:var(--amber)"></i>predictable pattern</span>
+          <span><i style="background:var(--crimson)"></i>common password / word</span>
+        </div>
+
+        <div class="tiles">
+          <div class="tile"><span class="label">Length</span><span class="val"><span id="m-len">0</span><span class="unit">chars</span></span></div>
+          <div class="tile"><span class="label">Character pool</span><span class="val"><span id="m-pool">0</span><span class="unit">symbols</span></span></div>
+          <div class="tile"><span class="label">Brute-force entropy</span><span class="val"><span id="m-brute">0</span><span class="unit">bits</span></span><span class="sub" id="m-space"></span></div>
+          <div class="tile"><span class="label">Pattern-adjusted</span><span class="val"><span id="m-adj">0</span><span class="unit">bits</span></span><span class="sub" id="m-penalty"></span></div>
+        </div>
+
+        <div class="crack">
+          <div class="label">Estimated crack time (average)</div>
+          <div class="crack-time" id="ana-crack">—</div>
+          <div class="crack-note">Offline attack on a fast hash · 10 billion guesses / second</div>
+          <span class="crack-flag" id="ana-universe" hidden>longer than the age of the universe</span>
+        </div>
+
+        <table class="scen" id="ana-scen" aria-label="Crack time by attack scenario"></table>
+
+        <h3 class="label sec-title">Character sets used</h3>
+        <div class="chips" id="ana-sets"></div>
+
+        <h3 class="label sec-title">Findings</h3>
+        <ul class="findings" id="ana-findings"></ul>
+
+        <h3 class="label sec-title">How to improve</h3>
+        <ul class="tips" id="ana-tips"></ul>
+      </div>
+
+      <p class="method">
+        <b>Method.</b> Brute-force entropy = length × log₂(pool size). Pattern-adjusted entropy re-prices
+        dictionary words, keyboard walks, sequences, repeats and years at what a smart attacker would pay
+        (best-split dynamic programming), so it never exceeds the brute-force figure. Crack time = half the
+        search space ÷ guesses per second. These are estimates, not guarantees.
+      </p>
+    </section>
+  </main>
+
+  <div class="footer">PASSFORGE · no network · no storage of passwords · view-source friendly</div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* ============================================================================
+   PassForge — single-file app (zero dependencies)
+   Sections:  helpers · crypto RNG · generator · estimators (entropy, patterns,
+              crack time) · analyzer UI · wiring
+   ============================================================================ */
+(() => {
+  'use strict';
+
+  /* ---------- Helpers ------------------------------------------------------ */
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+  const LOG10_2 = Math.log10(2);
+
+  const toastEl = $('#toast');
+  let toastTimer = null;
+  function toast(msg, isError = false) {
+    toastEl.textContent = msg;
+    toastEl.classList.toggle('err', isError);
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2000);
+  }
+
+  const paintRange = (el) =>
+    el.style.setProperty('--pct', ((el.value - el.min) / (el.max - el.min)) * 100 + '%');
+
+  /** Superscript digits so huge exponents read nicely: 10^15 -> 10¹⁵ */
+  const SUP = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹', '-': '⁻' };
+  const sup = (n) => String(n).split('').map(c => SUP[c] || c).join('');
+  /** 10^x (x may be huge) as "4.5 × 10¹⁵" */
+  function sci(log10v) {
+    if (log10v < 6) return Math.round(Math.pow(10, log10v)).toLocaleString('en-US');
+    const e = Math.floor(log10v);
+    return `${Math.pow(10, log10v - e).toFixed(1)} × 10${sup(e)}`;
+  }
+
+  /* ==========================================================================
+     Cryptographically secure randomness  (Math.random() is never used)
+     ========================================================================== */
+  const rng = window.crypto;
+  const hasCrypto = !!(rng && typeof rng.getRandomValues === 'function');
+
+  /**
+   * Uniform integer in [0, max) with NO modulo bias: values from the biased
+   * tail of the 32-bit range are rejected and redrawn.
+   */
+  function randInt(max) {
+    const buf = new Uint32Array(1);
+    const limit = Math.floor(4294967296 / max) * max;
+    do { rng.getRandomValues(buf); } while (buf[0] >= limit);
+    return buf[0] % max;
+  }
+
+  /* ==========================================================================
+     Generator
+     ========================================================================== */
+  const LOWER = 'abcdefghijklmnopqrstuvwxyz';
+  const UPPER = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const DIGITS = '0123456789';
+  const SYMBOLS = '!@#$%^&*()-_=+[]{};:,.<>?/~';
+  const AMBIGUOUS = new Set('iIl1Lo0O|`\'"'.split(''));
+
+  const DEFAULTS = { length: 20, upper: true, lower: true, digits: true, symbols: true, ambig: false };
+  const STORE_KEY = 'passforge.settings';       // only UI settings are saved — never passwords
+
+  function loadSettings() {
+    try {
+      const s = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
+      const out = { ...DEFAULTS };
+      if (Number.isFinite(s.length)) out.length = clamp(Math.round(s.length), 8, 64);
+      for (const k of ['upper', 'lower', 'digits', 'symbols', 'ambig']) if (typeof s[k] === 'boolean') out[k] = s[k];
+      if (!out.upper && !out.lower && !out.digits && !out.symbols) out.lower = true;
+      return out;
+    } catch { return { ...DEFAULTS }; }
+  }
+  const saveSettings = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(settings)); } catch { /* ignore */ } };
+
+  /** Enabled character classes as arrays of characters (ambiguous ones removed if requested). */
+  function buildClasses(o) {
+    const raw = [];
+    if (o.upper) raw.push(UPPER);
+    if (o.lower) raw.push(LOWER);
+    if (o.digits) raw.push(DIGITS);
+    if (o.symbols) raw.push(SYMBOLS);
+    return raw.map(set => [...set].filter(ch => !(o.ambig && AMBIGUOUS.has(ch)))).filter(c => c.length);
+  }
+
+  /**
+   * Generate a password that contains at least one character from every enabled
+   * class. This uses rejection sampling (draw uniformly, redraw if a class is
+   * missing) rather than "force one of each then shuffle", so every valid
+   * password is exactly equally likely.
+   */
+  function generate(o) {
+    const classes = buildClasses(o);
+    const pool = classes.flat();
+    const classOf = new Map();
+    classes.forEach((c, i) => c.forEach(ch => classOf.set(ch, i)));
+
+    for (let attempt = 0; attempt < 10000; attempt++) {
+      const seen = new Array(classes.length).fill(false);
+      let pw = '';
+      for (let i = 0; i < o.length; i++) {
+        const ch = pool[randInt(pool.length)];
+        seen[classOf.get(ch)] = true;
+        pw += ch;
+      }
+      if (seen.every(Boolean)) return pw;
+    }
+    throw new Error('Could not satisfy the selected options.');
+  }
+
+  /**
+   * Exact entropy (bits) of the generator's output distribution:
+   * log2( number of strings of length L that use every enabled class ),
+   * counted by inclusion–exclusion over the set of classes that are missing.
+   */
+  function generatorEntropy(o) {
+    const sizes = buildClasses(o).map(c => c.length);
+    const N = sizes.reduce((a, b) => a + b, 0);
+    let count = 0;
+    for (let mask = 0; mask < (1 << sizes.length); mask++) {
+      let removed = 0, bits = 0;
+      sizes.forEach((s, i) => { if (mask & (1 << i)) { removed += s; bits++; } });
+      count += (bits % 2 ? -1 : 1) * Math.pow(N - removed, o.length);
+    }
+    return count > 0 ? Math.log2(count) : o.length * Math.log2(N);
+  }
+
+  /* ==========================================================================
+     Estimators: strength levels, crack time
+     ========================================================================== */
+  const SCENARIOS = [
+    { name: 'Online, rate-limited',            detail: '100 guesses / s',     rate: 1e2  },
+    { name: 'Offline, slow hash',              detail: 'bcrypt/Argon2 · 10⁴ / s', rate: 1e4  },
+    { name: 'Offline, fast hash',              detail: 'MD5/SHA-1 · 10¹⁰ / s', rate: 1e10 },
+    { name: 'Offline, GPU cluster',            detail: '10¹² / s',            rate: 1e12 }
+  ];
+  const HEADLINE = SCENARIOS[2];
+
+  /** Strength level from (pattern-adjusted) entropy. */
+  function level(bits) {
+    if (bits < 28) return { label: 'Very weak', color: 'var(--crimson)' };
+    if (bits < 40) return { label: 'Weak',      color: 'var(--crimson)' };
+    if (bits < 60) return { label: 'Fair',      color: 'var(--amber)'   };
+    if (bits < 80) return { label: 'Strong',    color: 'var(--emerald)' };
+    return { label: 'Excellent', color: 'var(--emerald)' };
+  }
+
+  /** log10 of the average seconds to crack: half the search space / rate. */
+  const logSeconds = (bits, rate) => Math.max(bits - 1, 0) * LOG10_2 - Math.log10(rate);
+
+  const SEC_PER_YEAR = 31557600;
+  const LOG_SEC_PER_YEAR = Math.log10(SEC_PER_YEAR);
+  const LOG_UNIVERSE_YEARS = Math.log10(1.38e10);
+
+  /** Human-readable duration from log10(seconds). Works for astronomically large values. */
+  function formatDuration(log10s) {
+    const out = { text: '', tone: 'bad', universe: false };
+    // Colour tone: < 1 day = bad, < ~100 years = mid, else good.
+    out.tone = log10s < 4.94 ? 'bad' : (log10s < 9.5 ? 'mid' : 'good');
+
+    if (log10s < -3) { out.text = 'Instantly'; return out; }
+    if (log10s < 0)  { out.text = '< 1 second'; return out; }
+
+    if (log10s < LOG_SEC_PER_YEAR) {                       // below one year: exact units
+      const s = Math.pow(10, log10s);
+      const fmt = (v, unit) => { const r = v < 10 ? Math.round(v * 10) / 10 : Math.round(v); return `${r} ${unit}${r === 1 ? '' : 's'}`; };
+      if (s < 60) out.text = fmt(s, 'second');
+      else if (s < 3600) out.text = fmt(s / 60, 'minute');
+      else if (s < 86400) out.text = fmt(s / 3600, 'hour');
+      else out.text = fmt(s / 86400, 'day');
+      return out;
+    }
+
+    const logY = log10s - LOG_SEC_PER_YEAR;
+    out.universe = logY > LOG_UNIVERSE_YEARS;
+    if (logY < 3) {
+      const y = Math.pow(10, logY);
+      out.text = `${y < 10 ? y.toFixed(1) : Math.round(y).toLocaleString('en-US')} years`;
+    } else if (logY < 15) {
+      const names = { 3: 'thousand', 6: 'million', 9: 'billion', 12: 'trillion' };
+      const e = Math.floor(logY / 3) * 3;
+      out.text = `${Math.pow(10, logY - e).toFixed(1)} ${names[e]} years`;
+    } else {
+      out.text = `~10${sup(Math.floor(logY))} years`;
+    }
+    return out;
+  }
+
+  /* ==========================================================================
+     Pattern detection (used by the analyzer)
+     ========================================================================== */
+
+  // Most common passwords, ordered roughly by popularity (rank drives the cost).
+  const TOP = ['password', '123456', '123456789', '12345678', '12345', '1234567', 'qwerty', 'abc123', 'password1',
+    '111111', 'iloveyou', '123123', 'admin', 'welcome', 'monkey', 'login', 'letmein', 'dragon', '1234567890',
+    'qwerty123', '000000', '654321', 'superman', '1q2w3e4r', 'trustno1', 'sunshine', 'princess', 'football',
+    'baseball', 'master', 'shadow', 'passw0rd', 'whatever', 'freedom', 'hello', 'charlie', 'changeme', 'default',
+    'guest', 'test', 'pass', 'root', 'user', 'secret', 'azerty', 'qazwsx', '1qaz2wsx', 'zaq12wsx', 'asdfgh',
+    'asdfghjkl', 'zxcvbn', 'zxcvbnm', 'qwertyuiop', '121212', '112233', '666666', '7777777', '123321', '123qwe',
+    'qweasd', 'abcdef', 'abcd1234', 'p@ssw0rd', 'pa$$word', 'iloveu', 'sifre', 'parola', 'merhaba'];
+
+  // Common words, names and places an attacker's wordlist would contain.
+  const WORDS = ['michael', 'jordan', 'hunter', 'ranger', 'buster', 'soccer', 'harley', 'hockey', 'killer', 'george',
+    'andrew', 'michelle', 'jessica', 'pepper', 'ginger', 'joshua', 'maggie', 'cookie', 'summer', 'winter', 'spring',
+    'autumn', 'computer', 'internet', 'thomas', 'robert', 'daniel', 'matthew', 'tigger', 'access', 'flower',
+    'mustang', 'ashley', 'nicole', 'jennifer', 'london', 'liverpool', 'chelsea', 'arsenal', 'cheese', 'banana',
+    'orange', 'purple', 'yellow', 'silver', 'golden', 'diamond', 'rainbow', 'lovely', 'family', 'friend', 'mother',
+    'father', 'sister', 'brother', 'house', 'music', 'happy', 'lucky', 'smile', 'money', 'power', 'gamer', 'player',
+    'gaming', 'winner', 'star', 'stars', 'moon', 'blue', 'green', 'black', 'white', 'tiger', 'lion', 'eagle', 'wolf',
+    'bear', 'horse', 'puppy', 'kitten', 'coffee', 'chocolate', 'butterfly', 'pizza', 'burger', 'tennis', 'basket',
+    'racing', 'dallas', 'boston', 'paris', 'newyork', 'texas', 'florida', 'canada', 'america', 'china', 'india',
+    'japan', 'berlin', 'istanbul', 'ankara', 'izmir', 'turkiye', 'turkey', 'galatasaray', 'fenerbahce', 'besiktas',
+    'trabzonspor', 'ataturk', 'google', 'apple', 'samsung', 'facebook', 'twitter', 'youtube', 'instagram', 'github',
+    'minecraft', 'fortnite', 'pokemon', 'naruto', 'matrix', 'ninja', 'batman', 'starwars', 'spiderman', 'mario',
+    'zelda', 'nintendo', 'playstation', 'xbox', 'windows', 'linux', 'android', 'iphone', 'server', 'network',
+    'system', 'secure', 'security', 'hacker', 'cyber', 'legend', 'king', 'queen', 'prince', 'warrior', 'knight',
+    'phoenix', 'thunder', 'storm', 'fire', 'dark', 'night', 'ghost', 'death', 'demon', 'sparky', 'bubbles',
+    'snoopy', 'mickey', 'donald', 'simpson', 'hannah', 'jasmine', 'samantha', 'amanda', 'jessie', 'nathan', 'tyler',
+    'austin', 'justin', 'brandon', 'kevin', 'brian', 'jason', 'david', 'james', 'john', 'mary', 'sarah', 'emily',
+    'anna', 'lisa', 'laura', 'maria', 'ahmet', 'mehmet', 'mustafa', 'ayse', 'fatma', 'emre', 'burak', 'furkan',
+    'zeynep', 'love', 'angel', 'sunday', 'monday', 'friday', 'january', 'december', 'qwe', 'letmein'];
+
+  const WORD_BITS = 13;                         // cost of picking one word from a ~8k-word attacker list
+  const DICT = new Map();                       // word -> { bits, kind }
+  TOP.forEach((w, i) => DICT.set(w, { bits: Math.log2(i + 2) + 1.5, kind: 'common' }));
+  WORDS.forEach(w => { if (!DICT.has(w)) DICT.set(w, { bits: WORD_BITS, kind: 'word' }); });
+  const MAX_WORD = Math.max(...[...DICT.keys()].map(w => w.length));
+
+  // Typical "leet speak" substitutions: each substituted character costs ~1 extra bit.
+  const LEET = { '@': 'a', '4': 'a', '8': 'b', '3': 'e', '!': 'i', '0': 'o', '$': 's', '5': 's', '7': 't', '+': 't' };
+
+  /** Variants of `str` with leet characters mapped back to letters ('1' may be i or l). */
+  function unleetVariants(str) {
+    const variants = [];
+    for (const one of (str.includes('1') ? ['i', 'l'] : [''])) {
+      let text = '', subs = 0;
+      for (const ch of str) {
+        const m = ch === '1' ? one : LEET[ch];
+        if (m) { text += m; subs++; } else text += ch;
+      }
+      if (subs) variants.push({ text, subs });
+    }
+    return variants;
+  }
+
+  /** Extra bits for letter-case choices in a matched word (all-lower costs nothing). */
+  function caseBits(slice) {
+    const letters = slice.filter(c => c.toLowerCase() !== c.toUpperCase());
+    const n = letters.length;
+    const u = letters.filter(c => c === c.toUpperCase()).length;
+    if (!u) return 0;
+    if (u === n || (u === 1 && letters[0] === letters[0].toUpperCase())) return 1;   // ALLCAPS or Capitalised
+    let comb = 1;                                                                      // C(n, u)
+    for (let k = 1; k <= Math.min(u, n - u); k++) comb = comb * (n - k + 1) / k;
+    return 1 + Math.log2(comb);
+  }
+
+  const KEY_ROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm', '1234567890']
+    .flatMap(r => [r, [...r].reverse().join('')]);     // each row, both directions
+
+  /**
+   * Find every predictable chunk in the password. Each match is
+   * { s, e (exclusive), bits, type, label } where `bits` is what an attacker
+   * who knows the pattern would need to spend to guess that chunk.
+   */
+  function findMatches(chars, bpc) {
+    const n = chars.length;
+    const lc = chars.map(c => c.toLowerCase());
+    const matches = [];
+
+    // --- dictionary words / common passwords (with case + leet variations)
+    for (let i = 0; i < n; i++) {
+      for (let len = 3; len <= Math.min(MAX_WORD, n - i); len++) {
+        if (len === 3 && !(i === 0 && n === 3)) continue;     // 3-letter fragments only if they ARE the password
+        const raw = lc.slice(i, i + len).join('');
+        const orig = chars.slice(i, i + len);
+        let best = null;
+        const direct = DICT.get(raw);
+        if (direct) best = { entry: direct, extra: caseBits(orig) };
+        for (const v of unleetVariants(raw)) {
+          const hit = DICT.get(v.text);
+          if (hit) {
+            const extra = caseBits(orig) + v.subs;
+            if (!best || hit.bits + extra < best.entry.bits + best.extra) best = { entry: hit, extra };
+          }
+        }
+        if (best) {
+          matches.push({
+            s: i, e: i + len, bits: best.entry.bits + best.extra,
+            type: best.entry.kind,
+            label: best.entry.kind === 'common' ? 'Common password' : 'Common word or name'
+          });
+        }
+      }
+    }
+
+    // --- sequences: abc / cba / 123 / 987 (step ±1, same kind)
+    const isDigit = (c) => c >= '0' && c <= '9';
+    const isLetter = (c) => c.length === 1 && c >= 'a' && c <= 'z';
+    for (let i = 0; i < n - 2;) {
+      const a = lc[i], b = lc[i + 1];
+      const sameKind = (isDigit(a) && isDigit(b)) || (isLetter(a) && isLetter(b));
+      const d = sameKind ? b.charCodeAt(0) - a.charCodeAt(0) : 0;
+      if (Math.abs(d) !== 1) { i++; continue; }
+      let j = i + 1;
+      while (j + 1 < n && lc[j + 1].length === 1 && lc[j].length === 1 &&
+             lc[j + 1].charCodeAt(0) - lc[j].charCodeAt(0) === d &&
+             (isDigit(lc[j + 1]) === isDigit(a)) && (isLetter(lc[j + 1]) === isLetter(a))) j++;
+      const len = j - i + 1;
+      if (len >= 3) {
+        matches.push({ s: i, e: j + 1, bits: Math.log2(isDigit(a) ? 10 : 26) + 1 + Math.log2(len), type: 'sequence',
+          label: isDigit(a) ? 'Numeric sequence' : 'Alphabet sequence' });
+      }
+      i = j;
+    }
+
+    // --- keyboard walks along a row (qwerty, asdf, 1234…), either direction
+    for (let i = 0; i < n; i++) {
+      for (const row of KEY_ROWS) {
+        let idx = row.indexOf(lc[i]);
+        while (idx !== -1) {
+          let k = 1;
+          while (i + k < n && idx + k < row.length && lc[i + k] === row[idx + k]) k++;
+          if (k >= 4) matches.push({ s: i, e: i + k, bits: Math.log2(40) + 1 + Math.log2(k), type: 'keyboard', label: 'Keyboard pattern' });
+          idx = row.indexOf(lc[i], idx + 1);
+        }
+      }
+    }
+
+    // --- repeats: aaaa, abab, abcabc (block of 1–16 chars repeated)
+    for (let p = 1; p <= Math.min(16, Math.floor(n / 2)); p++) {
+      for (let i = 0; i + 2 * p <= n; i++) {
+        const block = chars.slice(i, i + p).join('');
+        if (i >= p && chars.slice(i - p, i).join('') === block) continue;       // only start at the first block
+        let r = 1;
+        while (i + (r + 1) * p <= n && chars.slice(i + r * p, i + (r + 1) * p).join('') === block) r++;
+        if (r >= (p === 1 ? 3 : 2)) {
+          matches.push({ s: i, e: i + r * p, bits: p * bpc + Math.log2(r), type: 'repeat',
+            label: p === 1 ? 'Repeated character' : 'Repeated sequence' });
+        }
+      }
+    }
+
+    // --- years 1900–2039
+    for (let i = 0; i + 4 <= n; i++) {
+      const t = chars.slice(i, i + 4).join('');
+      if (/^(19|20)\d\d$/.test(t) && +t <= 2039) {
+        matches.push({ s: i, e: i + 4, bits: Math.log2(140), type: 'year', label: 'Looks like a year' });
+      }
+    }
+    return matches;
+  }
+
+  /**
+   * Full analysis of one password.
+   * Returns brute-force entropy, pattern-adjusted entropy (min-cost split of
+   * the string into guessable chunks and random characters) and the chosen path.
+   */
+  function analyze(pw) {
+    const chars = Array.from(pw);                // code points, so emoji count as one character
+    const n = chars.length;
+
+    // Character pool from the classes actually present.
+    let lower = false, upper = false, digit = false, symbol = false, other = false;
+    for (const c of chars) {
+      const code = c.codePointAt(0);
+      if (c >= 'a' && c <= 'z') lower = true;
+      else if (c >= 'A' && c <= 'Z') upper = true;
+      else if (c >= '0' && c <= '9') digit = true;
+      else if (code >= 32 && code <= 126) symbol = true;   // printable ASCII punctuation + space
+      else other = true;                                    // accents, non-Latin scripts, emoji…
+    }
+    const pool = (lower ? 26 : 0) + (upper ? 26 : 0) + (digit ? 10 : 0) + (symbol ? 33 : 0) + (other ? 100 : 0);
+    const bpc = Math.log2(pool);
+    const brute = n * bpc;
+
+    // Dynamic programming: cheapest way to "explain" each prefix.
+    const matches = findMatches(chars, bpc);
+    const byEnd = Array.from({ length: n + 1 }, () => []);
+    matches.forEach(m => byEnd[m.e].push(m));
+    const best = new Array(n + 1).fill(Infinity);
+    const back = new Array(n + 1).fill(null);
+    best[0] = 0;
+    for (let k = 1; k <= n; k++) {
+      best[k] = best[k - 1] + bpc;
+      back[k] = null;                                        // null = plain random character
+      for (const m of byEnd[k]) {
+        const cost = best[m.s] + m.bits;
+        if (cost < best[k]) { best[k] = cost; back[k] = m; }
+      }
+    }
+    const adjusted = Math.min(best[n], brute);
+
+    // Walk back to recover which chunks were used.
+    const path = [];
+    const sev = new Array(n).fill(0);                        // 0 random · 1 pattern · 2 common
+    for (let k = n; k > 0;) {
+      const m = back[k];
+      if (m) {
+        path.unshift(m);
+        for (let x = m.s; x < m.e; x++) sev[x] = (m.type === 'common' || m.type === 'word') ? 2 : 1;
+        k = m.s;
+      } else k--;
+    }
+    return { n, pool, brute, adjusted, path, sev, sets: { lower, upper, digit, symbol, other } };
+  }
+
+  /* ==========================================================================
+     UI: meter rendering shared by generator and analyzer
+     ========================================================================== */
+  function paintMeter(root, barEl, wrapEl, verdictEl, bits) {
+    const lv = level(bits);
+    root.style.setProperty('--meter', lv.color);
+    barEl.style.width = clamp(bits / 100, 0.03, 1) * 100 + '%';
+    wrapEl.setAttribute('aria-valuenow', String(Math.round(Math.min(bits, 128))));
+    verdictEl.textContent = lv.label;
+    return lv;
+  }
+
+  /* ----- Generator UI ------------------------------------------------------ */
+  const settings = loadSettings();
+  const genEls = {
+    out: $('#gen-out'), copy: $('#gen-copy'), copyLabel: $('#gen-copy-label'), regen: $('#gen-regen'),
+    verdict: $('#gen-verdict'), meta: $('#gen-meta'), bar: $('#gen-bar'), barWrap: $('#gen-bar-wrap'),
+    length: $('#gen-length'), lengthVal: $('#gen-length-val'),
+    opts: { upper: $('#opt-upper'), lower: $('#opt-lower'), digits: $('#opt-digits'), symbols: $('#opt-symbols'), ambig: $('#opt-ambig') },
+    analyze: $('#gen-analyze')
+  };
+  let current = '';
+
+  function renderPassword(pw) {
+    genEls.out.classList.remove('error');
+    genEls.out.textContent = '';
+    for (const ch of pw) {
+      const span = document.createElement('span');
+      if (ch >= '0' && ch <= '9') span.className = 'c-digit';
+      else if (!/[A-Za-z]/.test(ch)) span.className = 'c-sym';
+      span.textContent = ch;
+      genEls.out.appendChild(span);
+    }
+  }
+
+  function regenerate() {
+    if (!hasCrypto) return;
+    try {
+      current = generate(settings);
+    } catch (err) {
+      genEls.out.classList.add('error');
+      genEls.out.textContent = err.message;
+      return;
+    }
+    renderPassword(current);
+
+    // Entropy of the generator itself is exact (uniform choice among valid strings).
+    const bits = generatorEntropy(settings);
+    const card = genEls.out.closest('.card');
+    paintMeter(card, genEls.bar, genEls.barWrap, genEls.verdict, bits);
+    const d = formatDuration(logSeconds(bits, HEADLINE.rate));
+    genEls.meta.textContent = `${bits.toFixed(1)} bits · ${d.text}${d.universe ? ' ✓' : ''}`;
+  }
+
+  function syncGeneratorUI() {
+    genEls.length.value = settings.length;
+    genEls.lengthVal.textContent = settings.length;
+    paintRange(genEls.length);
+    for (const k in genEls.opts) genEls.opts[k].checked = settings[k];
+  }
+
+  genEls.length.addEventListener('input', () => {
+    settings.length = Number(genEls.length.value);
+    genEls.lengthVal.textContent = settings.length;
+    paintRange(genEls.length);
+    saveSettings(); regenerate();
+  });
+
+  for (const key in genEls.opts) {
+    genEls.opts[key].addEventListener('change', () => {
+      settings[key] = genEls.opts[key].checked;
+      // At least one character set must stay enabled.
+      if (!settings.upper && !settings.lower && !settings.digits && !settings.symbols) {
+        settings[key] = true;
+        genEls.opts[key].checked = true;
+        const row = genEls.opts[key].closest('.toggle');
+        row.classList.remove('shake'); void row.offsetWidth; row.classList.add('shake');
+        toast('Keep at least one character set enabled', true);
+        return;
+      }
+      saveSettings(); regenerate();
+    });
+  }
+
+  genEls.regen.addEventListener('click', regenerate);
+
+  /** Clipboard API with a legacy fallback (e.g. when opened from file://). */
+  async function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      try { await navigator.clipboard.writeText(text); return true; } catch { /* fall through */ }
+    }
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;top:-1000px;opacity:0';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    ta.remove();
+    return ok;
+  }
+
+  let copyTimer = null;
+  genEls.copy.addEventListener('click', async () => {
+    if (!current) return;
+    const ok = await copyText(current);
+    if (!ok) { toast('Copy failed — select the password and copy manually', true); return; }
+    genEls.copy.classList.add('done');
+    genEls.copyLabel.textContent = 'Copied ✓';
+    toast('Password copied to clipboard');
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => {
+      genEls.copy.classList.remove('done');
+      genEls.copyLabel.textContent = 'Copy password';
+    }, 1600);
+  });
+
+  /* ----- Analyzer UI ------------------------------------------------------- */
+  const an = {
+    card: $('#analyzer'), input: $('#ana-input'), toggle: $('#ana-toggle'), clear: $('#ana-clear'),
+    empty: $('#ana-empty'), result: $('#ana-result'),
+    verdict: $('#ana-verdict'), meta: $('#ana-meta'), bar: $('#ana-bar'), barWrap: $('#ana-bar-wrap'),
+    segmap: $('#ana-segmap'),
+    len: $('#m-len'), pool: $('#m-pool'), brute: $('#m-brute'), adj: $('#m-adj'), space: $('#m-space'), penalty: $('#m-penalty'),
+    crack: $('#ana-crack'), universe: $('#ana-universe'), scen: $('#ana-scen'),
+    sets: $('#ana-sets'), findings: $('#ana-findings'), tips: $('#ana-tips')
+  };
+
+  const toneClass = { bad: 't-bad', mid: 't-mid', good: 't-good' };
+
+  function renderAnalysis(pw) {
+    if (!pw) { an.empty.hidden = false; an.result.hidden = true; return; }
+    an.empty.hidden = true; an.result.hidden = false;
+
+    const r = analyze(pw);
+    const lv = paintMeter(an.card, an.bar, an.barWrap, an.verdict, r.adjusted);
+    an.meta.textContent = `${r.adjusted.toFixed(1)} bits`;
+
+    // Segment map: one block per character (grouped if the password is very long),
+    // coloured by how predictable that stretch is — without revealing the characters.
+    an.segmap.textContent = '';
+    const group = Math.max(1, Math.ceil(r.n / 200));
+    for (let i = 0; i < r.n; i += group) {
+      const s = document.createElement('span');
+      const sev = Math.max(...r.sev.slice(i, i + group));
+      if (sev) s.className = 's' + sev;
+      an.segmap.appendChild(s);
+    }
+
+    // Tiles
+    an.len.textContent = r.n;
+    an.pool.textContent = r.pool;
+    an.brute.textContent = r.brute.toFixed(2);
+    an.space.textContent = `≈ ${sci(r.brute * LOG10_2)} combinations`;
+    an.adj.textContent = r.adjusted.toFixed(2);
+    const lost = r.brute - r.adjusted;
+    an.penalty.textContent = lost > 0.05 ? `−${lost.toFixed(1)} bits from patterns` : 'no exploitable patterns found';
+
+    // Crack time headline + scenario table
+    const head = formatDuration(logSeconds(r.adjusted, HEADLINE.rate));
+    an.crack.textContent = head.text;
+    an.universe.hidden = !head.universe;
+
+    an.scen.textContent = '';
+    for (const sc of SCENARIOS) {
+      const d = formatDuration(logSeconds(r.adjusted, sc.rate));
+      const tr = document.createElement('tr');
+      const a = document.createElement('td');
+      a.textContent = sc.name;
+      const small = document.createElement('small');
+      small.textContent = sc.detail;
+      a.appendChild(small);
+      const b = document.createElement('td');
+      b.textContent = d.text;
+      b.className = toneClass[d.tone];
+      tr.append(a, b);
+      an.scen.appendChild(tr);
+    }
+
+    // Character sets used
+    an.sets.textContent = '';
+    const setDefs = [['a–z', 'lower'], ['A–Z', 'upper'], ['0–9', 'digit'], ['symbols', 'symbol'], ['unicode', 'other']];
+    for (const [name, key] of setDefs) {
+      const chip = document.createElement('span');
+      chip.className = 'chip' + (r.sets[key] ? ' on' : '');
+      chip.textContent = name;
+      an.sets.appendChild(chip);
+    }
+
+    // Findings
+    an.findings.textContent = '';
+    const addFinding = (title, detail, cls) => {
+      const li = document.createElement('li');
+      li.className = 'finding ' + (cls || '');
+      const dot = document.createElement('span'); dot.className = 'dot';
+      const body = document.createElement('div'); body.textContent = title;
+      if (detail) { const sm = document.createElement('small'); sm.textContent = detail; body.appendChild(sm); }
+      li.append(dot, body);
+      an.findings.appendChild(li);
+    };
+    if (!r.path.length) {
+      addFinding('No common patterns detected', 'No dictionary words, keyboard walks, sequences or repeats found.', 'good');
+    } else {
+      for (const m of r.path) {
+        const high = m.type === 'common' || m.type === 'word';
+        addFinding(m.label, `characters ${m.s + 1}–${m.e} · costs an attacker only ≈${m.bits.toFixed(1)} bits`, high ? 'high' : '');
+      }
+    }
+    if (r.n < 12) addFinding('Short password', `${r.n} characters — length is the strongest lever.`, 'high');
+
+    // Tips
+    an.tips.textContent = '';
+    const tips = [];
+    if (r.n < 14) tips.push('Use at least 14–16 characters; each extra random character multiplies the work for an attacker.');
+    if (r.path.some(m => m.type === 'common' || m.type === 'word')) tips.push('Avoid real words, names and well-known passwords — even with capitals or l33t swaps.');
+    if (r.path.some(m => ['sequence', 'keyboard', 'repeat', 'year'].includes(m.type))) tips.push('Remove sequences, keyboard walks, repeats and years; they are the first things attackers try.');
+    if (r.adjusted < 80) tips.push('Generate one with the tool on the left, or use 5+ random words as a passphrase.');
+    tips.push('Use a unique password per account and store it in a password manager.');
+    for (const t of tips.slice(0, 4)) { const li = document.createElement('li'); li.textContent = t; an.tips.appendChild(li); }
+  }
+
+  an.input.addEventListener('input', () => renderAnalysis(an.input.value));
+  an.clear.addEventListener('click', () => { an.input.value = ''; renderAnalysis(''); an.input.focus(); });
+  an.toggle.addEventListener('click', () => {
+    const show = an.input.type === 'password';
+    an.input.type = show ? 'text' : 'password';
+    an.toggle.setAttribute('aria-pressed', String(show));
+  });
+
+  // Send the generated password to the analyzer.
+  genEls.analyze.addEventListener('click', () => {
+    if (!current) return;
+    an.input.value = current;
+    renderAnalysis(current);
+    an.card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  /* ----- Boot -------------------------------------------------------------- */
+  syncGeneratorUI();
+  if (!hasCrypto) {
+    // Never fall back to Math.random(): refuse to generate instead.
+    genEls.out.classList.add('error');
+    genEls.out.textContent = 'This browser has no secure random number generator (window.crypto). Generation is disabled.';
+    genEls.copy.disabled = genEls.regen.disabled = genEls.analyze.disabled = true;
+  } else {
+    regenerate();
+  }
+  renderAnalysis('');
+})();
+</script>
+</body>
+</html>
